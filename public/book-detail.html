@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>รายละเอียดหนังสือ</title>
+    <style>
+        body { font-family: sans-serif; max-width: 850px; margin: 30px auto; padding: 0 20px; background: #f4f6f9; }
+        .back-btn { background: #6c757d; color: white; border: none; padding: 10px 18px; border-radius: 6px; cursor: pointer; font-size: 15px; margin-bottom: 20px; }
+        .detail-card { background: white; border-radius: 12px; padding: 35px; box-shadow: 0 4px 12px rgba(0,0,0,0.08); display: flex; gap: 30px; flex-wrap: wrap; }
+        .cover-large { width: 220px; height: 300px; background: #e9ecef; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 80px; flex-shrink: 0; }
+        .info { flex: 1; min-width: 280px; }
+        .badge { background: #e3f2fd; color: #0d47a1; padding: 5px 12px; border-radius: 15px; font-size: 14px; font-weight: bold; }
+        h1 { margin: 15px 0 10px 0; color: #2c3e50; }
+        .author { font-size: 16px; color: #555; margin-bottom: 20px; }
+        .desc-box { background: #f8f9fa; padding: 15px; border-radius: 8px; line-height: 1.6; color: #333; margin-bottom: 25px; }
+        .status-box { font-size: 18px; font-weight: bold; margin-bottom: 20px; }
+        .action-btn { padding: 12px 30px; font-size: 16px; border: none; border-radius: 6px; color: white; cursor: pointer; font-weight: bold; }
+        .btn-borrow { background: #28a745; }
+        .btn-return { background: #ffc107; color: black; }
+        .btn-disabled { background: #ccc; color: #666; cursor: not-allowed; }
+    </style>
+</head>
+<body>
+
+    <button class="back-btn" onclick="window.location.href='/member.html'">⬅ กลับไปหน้าชั้นหนังสือ</button>
+
+    <div class="detail-card" id="detail-container">
+        <div class="cover-large">📖</div>
+        <div class="info">
+            <span class="badge" id="book-category">หมวดหมู่</span>
+            <h1 id="book-title">กำลังโหลด...</h1>
+            <div class="author" id="book-author">ผู้แต่ง: -</div>
+            
+            <h4>รายละเอียด / เรื่องย่อ:</h4>
+            <div class="desc-box" id="book-desc">-</div>
+
+            <div class="status-box" id="book-status">สถานะ: -</div>
+            <div id="action-area"></div>
+        </div>
+    </div>
+
+    <script>
+        let currentUser = null;
+        // ดึงค่า id จาก URL เช่น book-detail.html?id=1
+        const urlParams = new URLSearchParams(window.location.search);
+        const bookId = urlParams.get('id');
+
+        async function init() {
+            const authRes = await fetch('/api/me');
+            const authData = await authRes.json();
+            if (!authData.user) {
+                window.location.href = '/index.html';
+                return;
+            }
+            currentUser = authData.user;
+            loadBookDetail();
+        }
+
+        async function loadBookDetail() {
+            if (!bookId) return;
+            const res = await fetch(`/api/books/${bookId}`);
+            if (!res.ok) {
+                alert('ไม่พบข้อมูลหนังสือ');
+                window.location.href = '/member.html';
+                return;
+            }
+            const data = await res.json();
+            const book = data.book;
+
+            document.getElementById('book-category').innerText = book.category;
+            document.getElementById('book-title').innerText = book.title;
+            document.getElementById('book-author').innerText = `ผู้แต่ง: ${book.author}`;
+            document.getElementById('book-desc').innerText = book.description || 'ไม่มีรายละเอียดเพิ่มเติม';
+
+            const isAvailable = book.status === 'available';
+            const statusEl = document.getElementById('book-status');
+            const actionArea = document.getElementById('action-area');
+
+            if (isAvailable) {
+                statusEl.innerHTML = `สถานะ: <span style="color:green;">ว่าง (พร้อมให้ยืม)</span>`;
+                actionArea.innerHTML = `<button class="action-btn btn-borrow" onclick="borrowBook()">ยืมหนังสือเล่มนี้</button>`;
+            } else if (book.borrowedBy === currentUser.name) {
+                statusEl.innerHTML = `สถานะ: <span style="color:orange;">คุณกำลังยืมหนังสือเล่มนี้อยู่</span>`;
+                actionArea.innerHTML = `<button class="action-btn btn-return" onclick="returnBook()">คืนหนังสือเล่มนี้</button>`;
+            } else {
+                statusEl.innerHTML = `สถานะ: <span style="color:red;">ถูกยืมโดย ${book.borrowedBy}</span>`;
+                actionArea.innerHTML = `<button class="action-btn btn-disabled" disabled>ไม่สามารถยืมได้ในขณะนี้</button>`;
+            }
+        }
+
+        async function borrowBook() {
+            const res = await fetch(`/api/books/${bookId}/borrow`, { method: 'POST' });
+            const data = await res.json();
+            if (res.ok) {
+                alert('ยืมหนังสือสำเร็จ!');
+                loadBookDetail();
+            } else {
+                alert(data.error);
+            }
+        }
+
+        async function returnBook() {
+            const res = await fetch(`/api/books/${bookId}/return`, { method: 'POST' });
+            const data = await res.json();
+            if (res.ok) {
+                alert('คืนหนังสือสำเร็จ!');
+                loadBookDetail();
+            } else {
+                alert(data.error);
+            }
+        }
+
+        init();
+    </script>
+</body>
+</html>

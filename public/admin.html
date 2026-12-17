@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ระบบจัดการห้องสมุด (Admin Panel)</title>
+    <style>
+        body { font-family: sans-serif; max-width: 1050px; margin: 20px auto; padding: 0 20px; background: #eef2f5; }
+        .header { background: #2c3e50; color: white; padding: 15px 20px; border-radius: 8px; display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
+        .card { background: white; padding: 20px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); margin-bottom: 20px; }
+        .stats { display: flex; gap: 15px; margin-bottom: 20px; }
+        .stat-box { flex: 1; background: white; padding: 15px; border-radius: 8px; text-align: center; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
+        .stat-box h2 { margin: 5px 0; color: #2c3e50; }
+        input, select, textarea, button { padding: 8px; margin: 5px 0; border: 1px solid #ccc; border-radius: 4px; font-family: sans-serif; }
+        textarea { width: 100%; box-sizing: border-box; resize: vertical; }
+        button { cursor: pointer; background: #007bff; color: white; border: none; }
+        button:hover { opacity: 0.9; }
+        button.danger { background: #dc3545; }
+        button.success { background: #28a745; }
+        button.warning { background: #ffc107; color: black; }
+        button.secondary { background: #6c757d; }
+        table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+        th, td { border: 1px solid #ddd; padding: 10px; text-align: left; }
+        th { background: #f8f9fa; }
+        .hidden { display: none; }
+        .flex { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+    </style>
+</head>
+<body>
+
+    <div class="header">
+        <div>
+            <h2 style="margin:0;">🛠️ ระบบจัดการหลังบ้าน (Admin Panel)</h2>
+            <small>ผู้ใช้งาน: <span id="admin-name"></span></small>
+        </div>
+        <div>
+            <button class="secondary" onclick="window.location.href='/member.html'">ดูหน้าชั้นหนังสือสมาชิก</button>
+            <button class="danger" onclick="logout()">ออกจากระบบ</button>
+        </div>
+    </div>
+
+    <div class="stats">
+        <div class="stat-box"><div>หนังสือทั้งหมด</div><h2 id="stat-total">0</h2></div>
+        <div class="stat-box"><div>หนังสือว่าง</div><h2 id="stat-available" style="color: green;">0</h2></div>
+        <div class="stat-box"><div>ถูกยืมอยู่</div><h2 id="stat-borrowed" style="color: red;">0</h2></div>
+        <div class="stat-box"><div>สมาชิกในระบบ</div><h2 id="stat-users" style="color: #007bff;">0</h2></div>
+    </div>
+
+    <div class="card">
+        <h3 id="form-title">➕ เพิ่มหนังสือใหม่</h3>
+        <input type="hidden" id="edit-book-id">
+        <div class="flex">
+            <input type="text" id="book-title" placeholder="ชื่อหนังสือ" style="flex:1;">
+            <input type="text" id="book-author" placeholder="ผู้แต่ง" style="flex:1;">
+            <select id="book-category"></select>
+        </div>
+        <div>
+            <textarea id="book-desc" rows="2" placeholder="รายละเอียด / เรื่องย่อหนังสือ..."></textarea>
+        </div>
+        <div>
+            <button class="success" onclick="saveBook()">บันทึกหนังสือ</button>
+            <button id="cancel-edit-btn" class="secondary hidden" onclick="resetForm()">ยกเลิกแก้ไข</button>
+        </div>
+        <hr>
+        <div class="flex">
+            <input type="text" id="new-category" placeholder="ชื่อหมวดหมู่ใหม่...">
+            <button onclick="addCategory()">+ เพิ่มหมวดหมู่</button>
+        </div>
+    </div>
+
+    <div class="card">
+        <h3>📚 จัดการรายการหนังสือทั้งหมด</h3>
+        <table>
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>ชื่อหนังสือ</th>
+                    <th>ผู้แต่ง</th>
+                    <th>หมวดหมู่</th>
+                    <th>สถานะ / ผู้ยืม</th>
+                    <th>เครื่องมือแอดมิน</th>
+                </tr>
+            </thead>
+            <tbody id="admin-book-list"></tbody>
+        </table>
+    </div>
+
+    <div class="card">
+        <h3>👥 รายชื่อสมาชิกในระบบ</h3>
+        <table>
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>ชื่อ-นามสกุล</th>
+                    <th>Username</th>
+                    <th>สิทธิ์ (Role)</th>
+                </tr>
+            </thead>
+            <tbody id="admin-user-list"></tbody>
+        </table>
+    </div>
+
+    <script>
+        async function checkAdminAuth() {
+            const res = await fetch('/api/me');
+            const data = await res.json();
+            if (!data.user || data.user.role !== 'admin') {
+                alert('เฉพาะผู้ดูแลระบบ (Admin) เท่านั้น');
+                window.location.href = '/index.html';
+                return;
+            }
+            document.getElementById('admin-name').innerText = data.user.name;
+            loadAllData();
+        }
+
+        async function loadAllData() {
+            await loadBooks();
+            await loadUsers();
+        }
+
+        async function loadBooks() {
+            const res = await fetch('/api/books');
+            const data = await res.json();
+
+            const total = data.books.length;
+            const borrowed = data.books.filter(b => b.status === 'borrowed').length;
+            document.getElementById('stat-total').innerText = total;
+            document.getElementById('stat-available').innerText = total - borrowed;
+            document.getElementById('stat-borrowed').innerText = borrowed;
+
+            const bookCatSelect = document.getElementById('book-category');
+            bookCatSelect.innerHTML = data.categories.map(c => `<option value="${c}">${c}</option>`).join('');
+
+            const tbody = document.getElementById('admin-book-list');
+            tbody.innerHTML = data.books.map(book => {
+                const isAvailable = book.status === 'available';
+                const statusHtml = isAvailable 
+                    ? '<span style="color:green; font-weight:bold;">ว่าง</span>' 
+                    : `<span style="color:red; font-weight:bold;">ถูกยืมโดย: ${book.borrowedBy}</span>`;
+
+                const returnBtn = !isAvailable ? `<button class="warning" onclick="forceReturn(${book.id})">รับคืน</button>` : '';
+
+                return `
+                    <tr>
+                        <td>${book.id}</td>
+                        <td>${book.title}</td>
+                        <td>${book.author}</td>
+                        <td>${book.category}</td>
+                        <td>${statusHtml}</td>
+                        <td>
+                            ${returnBtn}
+                            <button onclick='editBook(${JSON.stringify(book)})'>แก้ไข</button>
+                            <button class="danger" onclick="deleteBook(${book.id})">ลบ</button>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        async function loadUsers() {
+            const res = await fetch('/api/users');
+            if (!res.ok) return;
+            const data = await res.json();
+            document.getElementById('stat-users').innerText = data.users.length;
+            document.getElementById('admin-user-list').innerHTML = data.users.map(u => `
+                <tr><td>${u.id}</td><td>${u.name}</td><td>${u.username}</td><td><strong>${u.role}</strong></td></tr>
+            `).join('');
+        }
+
+        async function addCategory() {
+            const category = document.getElementById('new-category').value.trim();
+            if (!category) return;
+            await fetch('/api/categories', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ category })
+            });
+            document.getElementById('new-category').value = '';
+            loadBooks();
+        }
+
+        async function saveBook() {
+            const id = document.getElementById('edit-book-id').value;
+            const title = document.getElementById('book-title').value;
+            const author = document.getElementById('book-author').value;
+            const category = document.getElementById('book-category').value;
+            const description = document.getElementById('book-desc').value;
+
+            const url = id ? `/api/books/${id}` : '/api/books';
+            const method = id ? 'PUT' : 'POST';
+
+            const res = await fetch(url, {
+                method: method,
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ title, author, category, description })
+            });
+            const data = await res.json();
+            if (res.ok) {
+                resetForm();
+                loadBooks();
+            } else {
+                alert(data.error);
+            }
+        }
+
+        function editBook(book) {
+            document.getElementById('form-title').innerText = `✏️ แก้ไขหนังสือ ID: ${book.id}`;
+            document.getElementById('edit-book-id').value = book.id;
+            document.getElementById('book-title').value = book.title;
+            document.getElementById('book-author').value = book.author;
+            document.getElementById('book-category').value = book.category;
+            document.getElementById('book-desc').value = book.description || '';
+            document.getElementById('cancel-edit-btn').classList.remove('hidden');
+        }
+
+        function resetForm() {
+            document.getElementById('form-title').innerText = '➕ เพิ่มหนังสือใหม่';
+            document.getElementById('edit-book-id').value = '';
+            document.getElementById('book-title').value = '';
+            document.getElementById('book-author').value = '';
+            document.getElementById('book-desc').value = '';
+            document.getElementById('cancel-edit-btn').classList.add('hidden');
+        }
+
+        async function deleteBook(id) {
+            if (!confirm('ยืนยันการลบหนังสือเล่มนี้?')) return;
+            const res = await fetch(`/api/books/${id}`, { method: 'DELETE' });
+            if (res.ok) loadBooks();
+        }
+
+        async function forceReturn(id) {
+            const res = await fetch(`/api/books/${id}/return`, { method: 'POST' });
+            if (res.ok) loadBooks();
+        }
+
+        async function logout() {
+            await fetch('/api/logout', { method: 'POST' });
+            window.location.href = '/index.html';
+        }
+
+        checkAdminAuth();
+    </script>
+</body>
+</html>

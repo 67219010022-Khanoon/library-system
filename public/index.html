@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>เข้าสู่ระบบห้องสมุดออนไลน์</title>
+    <style>
+        body { font-family: sans-serif; background: #eef2f5; display: flex; justify-content: center; align-items: center; min-height: 100vh; margin: 0; }
+        .container { background: white; padding: 30px; border-radius: 10px; box-shadow: 0 4px 12px rgba(0,0,0,0.1); width: 100%; max-width: 750px; display: flex; gap: 30px; flex-wrap: wrap; }
+        .box { flex: 1; min-width: 280px; }
+        .divider { border-left: 1px solid #ddd; }
+        h2 { margin-top: 0; color: #2c3e50; }
+        input { width: 100%; padding: 10px; margin: 8px 0; border: 1px solid #ccc; border-radius: 5px; box-sizing: border-box; }
+        button { width: 100%; padding: 10px; margin-top: 10px; border: none; border-radius: 5px; color: white; font-size: 16px; cursor: pointer; }
+        .btn-login { background: #007bff; }
+        .btn-reg { background: #28a745; }
+        button:hover { opacity: 0.9; }
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        <!-- ฝั่งเข้าสู่ระบบ -->
+        <div class="box">
+            <h2>🔑 เข้าสู่ระบบห้องสมุด</h2>
+            <input type="text" id="login-user" placeholder="Username">
+            <input type="password" id="login-pass" placeholder="Password">
+            <button class="btn-login" onclick="login()">เข้าสู่ระบบ</button>
+        </div>
+
+        <div class="divider"></div>
+
+        <!-- ฝั่งสมัครสมาชิก -->
+        <div class="box">
+            <h2>📝 สมัครสมาชิกใหม่</h2>
+            <input type="text" id="reg-name" placeholder="ชื่อ-นามสกุล">
+            <input type="text" id="reg-user" placeholder="ตั้งชื่อผู้ใช้ (Username)">
+            <input type="password" id="reg-pass" placeholder="ตั้งรหัสผ่าน (Password)">
+            <button class="btn-reg" onclick="register()">สมัครสมาชิก</button>
+        </div>
+    </div>
+
+    <script>
+        // เช็กว่าถ้าล็อกอินค้างไว้อยู่แล้ว ให้เด้งไปหน้าที่ถูกต้องทันที
+        async function checkAlreadyLoggedIn() {
+            const res = await fetch('/api/me');
+            const data = await res.json();
+            if (data.user) {
+                window.location.href = data.user.role === 'admin' ? '/admin.html' : '/member.html';
+            }
+        }
+
+        async function login() {
+            const username = document.getElementById('login-user').value.trim();
+            const password = document.getElementById('login-pass').value.trim();
+            const res = await fetch('/api/login', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ username, password })
+            });
+            const data = await res.json();
+            
+            if (res.ok) {
+                // แยกหน้าตามสิทธิ์
+                if (data.user.role === 'admin') {
+                    window.location.href = '/admin.html';
+                } else {
+                    window.location.href = '/member.html';
+                }
+            } else {
+                alert(data.error);
+            }
+        }
+
+        async function register() {
+            const name = document.getElementById('reg-name').value.trim();
+            const username = document.getElementById('reg-user').value.trim();
+            const password = document.getElementById('reg-pass').value.trim();
+            const res = await fetch('/api/register', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ name, username, password })
+            });
+            const data = await res.json();
+            alert(data.message || data.error);
+            if (res.ok) {
+                document.getElementById('reg-name').value = '';
+                document.getElementById('reg-user').value = '';
+                document.getElementById('reg-pass').value = '';
+            }
+        }
+
+        checkAlreadyLoggedIn();
+    </script>
+</body>
+</html>
